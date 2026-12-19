@@ -316,7 +316,7 @@ Pairing checks effort too. Every comparison pairs through a declared contrast (`
 
 Use `skill-benchmark run-subagent --tasks tasks.jsonl --runs eval-runs/diagnostic --host-cli codex --model MODEL --tool-replay off` for a trusted single-turn task. The CLI uses your host login and settings and may incur charges. It works in the evaluation workspace, but retains host access. Use trusted prompts and fixtures.
 
-Choose `claude-code`, `codex`, `grok`, `fx`, `hermes` or `pi`. The last three accept `--host-provider` to select a configured provider. A task can supply its own model. Only `with_skill` rows run. Recovery, tool replay and the tool bridge are unavailable. Keep these diagnostics separate from paired benchmarks because they have no isolated baseline or tool trace.
+Choose `claude-code`, `codex`, `grok`, `fx`, `hermes` or `pi`. The last three accept `--host-provider` to select a configured provider. A task can supply its own model. Only `with_skill` rows run. Recovery, tool replay and the tool bridge are unavailable. An explicit `--tool-replay off` overrides `SKILL_BENCHMARK_TOOL_REPLAY`. Keep these diagnostics separate from paired benchmarks because they have no isolated baseline or tool trace.
 
 ## Run subagent tasks (in-process seam, tool replay, multi-turn)
 
@@ -371,7 +371,7 @@ skill-benchmark quality-delta original-inputs/ --run captured-attempt/
 
 The first form compares two trees. Repeat `--omit-dir` to exclude the same relative directories on both sides. The second form requires the original flat input files and a complete run with captured text edits. It checks the input and patch hashes, applies the patch in a temporary directory and verifies the reconstructed edits against the capture. Changes under `skills/` are unsupported in this mode.
 
-The checker uses `uvx` offline with Python 3.12 and a cached `scb-check==0.1.3`. It reads Python files without running candidate code. The JSON report lists changed tests separately from product code. For a measured comparison, `delta` subtracts the earlier values from the later ones and omits ratios. Check behavior separately before drawing conclusions about a rewrite. The report cannot identify which skill caused a change.
+Syntax validation and the checker both use Python 3.12 and never run candidate code. If the harness uses another Python version, syntax validation requires `uv` and an offline Python 3.12 installation. The checker uses `uvx` offline with a cached `scb-check==0.1.3`. The JSON report lists changed tests separately from product code. For a measured comparison, `delta` subtracts the earlier values from the later ones and omits ratios. Check behavior separately before drawing conclusions about a rewrite. The report cannot identify which skill caused a change.
 
 Exit code 0 means the comparison was measured. Code 3 means the source was unchanged, absent, added or removed, so there is no comparable delta. Code 2 indicates an input or checker error.
 

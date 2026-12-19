@@ -12103,7 +12103,7 @@ def run_subagent(args: argparse.Namespace) -> int:
             die("--host-cli needs --model or a model on every task")
         print(f"{host}: running only with_skill with host access. No isolated baseline.", file=sys.stderr)
         return run_subagent_tasks(tasks, runs, _HostCli(host, args.timeout, host_provider), model=args.model,
-                                  spend_policy=native_spend_policy(args))
+                                  replay_mode="off", spend_policy=native_spend_policy(args))
     if bridge:
         if not agent_cmd:
             die("tool bridge requires --agent-cmd")

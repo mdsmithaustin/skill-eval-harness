@@ -50,6 +50,22 @@ print('verified')
                 self.assertIn("receipt", (run / "workspace-changes.json").read_text())
                 self.assertFalse((root / "profile").exists())
 
+    def test_explicit_off_overrides_strict_replay_environment(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _, tasks, run_dir = write_with_skill_task(root)
+            stub = root / "codex"
+            stub.write_text("#!/bin/sh\necho verified\n")
+            stub.chmod(0o755)
+            with patch.dict(os.environ, PATH=td, SKILL_BENCHMARK_TOOL_REPLAY="strict"):
+                code, _, err = run_cli("run-subagent", "--tasks", tasks, "--runs", root / "runs",
+                                       "--host-cli", "codex", "--model", "test-model", "--tool-replay", "off")
+            self.assertEqual(code, 0, err)
+            run = root / "runs" / run_dir
+            self.assertEqual((run / "output.md").read_text().strip(), "verified")
+            self.assertEqual(json.loads((run / "metadata.json").read_text())["tool_replay_mode"], "off")
+            self.assertFalse((run / "tool-replay.json").exists())
+
     def test_failed_login_never_becomes_an_answer(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

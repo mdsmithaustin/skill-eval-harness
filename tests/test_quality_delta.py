@@ -1,9 +1,12 @@
+import ast
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -15,6 +18,14 @@ import runner_contracts as rc
 import skill_benchmark as sb
 from workspace_contracts import captured_workspace
 
+_real_run = subprocess.run
+
+
+def run_parser_without_uv(command, **kwargs):
+    if command[:2] == ["uv", "run"]:
+        command = [sys.executable, *command[command.index("python") + 1:]]
+    return _real_run(command, **kwargs)
+
 
 class QualityDelta(unittest.TestCase):
     def setUp(self):
@@ -25,6 +36,10 @@ class QualityDelta(unittest.TestCase):
         for folder in (self.a, self.b):
             folder.mkdir()
             (folder / "tool.py").write_text("def run(n): return n\n")
+        if sys.version_info[:2] != (3, 12):
+            parser = patch.object(q.subprocess, "run", side_effect=run_parser_without_uv)
+            parser.start()
+            self.addCleanup(parser.stop)
 
     def test_extra_tests_and_checkout_copies_cannot_dilute_erosion(self):
         shutil.copytree(self.b, self.b / ".worktrees" / "copy", ignore=shutil.ignore_patterns(".worktrees"))
@@ -56,7 +71,30 @@ class QualityDelta(unittest.TestCase):
         code, out, _ = run_cli("quality-delta", self.a, self.b)
         self.assertEqual((code, json.loads(out)["status"]), (2, "unmeasurable_input"))
         (self.b / "tool.py").write_text("pass\n")
-        with patch.object(q.subprocess, "run", side_effect=FileNotFoundError("uvx")):
+        with patch.object(q, "_score", side_effect=FileNotFoundError("uvx")):
+            code, out, _ = run_cli("quality-delta", self.a, self.b)
+        self.assertEqual((code, json.loads(out)["status"]), (2, "checker_unavailable"))
+
+    def test_legacy_harness_uses_python_312_for_newer_syntax(self):
+        (self.b / "type alias.py").write_bytes(
+            b"# coding: latin-1\n# caf\xe9\ntype Alias = int\nraise RuntimeError('candidate executed')\n")
+        version = SimpleNamespace(major=3, minor=10)
+        with patch.object(q, "sys", SimpleNamespace(version_info=version)), \
+                patch.object(q, "ast", SimpleNamespace(parse=partial(ast.parse, feature_version=(3, 10)))), \
+                patch.object(q.subprocess, "run",
+                             side_effect=run_parser_without_uv if sys.version_info[:2] == (3, 12) else None,
+                             return_value=SimpleNamespace(returncode=0)) as parser, \
+                patch.object(q, "score", return_value=dict.fromkeys(q.METRICS, 1)):
+            code, out, err = run_cli("quality-delta", self.a, self.b)
+        self.assertEqual(code, 0, (out, err))
+        self.assertEqual(json.loads(out)["source_changed"], ["type alias.py"])
+        self.assertTrue(parser.called)
+        self.assertIn("3.12", parser.call_args.args[0])
+
+    def test_missing_python_312_is_checker_unavailable(self):
+        version = SimpleNamespace(major=3, minor=10)
+        with patch.object(q, "sys", SimpleNamespace(version_info=version)), \
+                patch.object(q.subprocess, "run", side_effect=FileNotFoundError("uv")):
             code, out, _ = run_cli("quality-delta", self.a, self.b)
         self.assertEqual((code, json.loads(out)["status"]), (2, "checker_unavailable"))
 

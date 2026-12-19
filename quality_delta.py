@@ -14,6 +14,7 @@ import math
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -33,6 +34,7 @@ from workspace_contracts import (
 )
 
 CHECKER = "scb-check==0.1.3"
+CHECKER_PYTHON = "3.12"
 METRICS = ("erosion", "high_cc_mass", "high_cc_functions", "total_mass",
            "cog_erosion", "high_cog_mass", "high_cog_functions", "total_cog_mass",
            "verbosity", "verbosity_flagged_loc", "clone_loc", "trivial_wrappers",
@@ -43,6 +45,43 @@ EXCLUDE = {".git", ".worktrees", ".audit", "__pycache__", ".venv"}
 
 class CheckerError(ValueError):
     pass
+
+
+def checker_env() -> dict[str, str]:
+    return {k: os.environ[k] for k in ("PATH", "HOME", "UV_CACHE_DIR", "XDG_CACHE_HOME") if k in os.environ}
+
+
+def validate_source(tree: Path, files: dict[str, str]) -> None:
+    if not files:
+        return
+    if f"{sys.version_info.major}.{sys.version_info.minor}" == CHECKER_PYTHON:
+        for filename in files:
+            ast.parse((tree / filename).read_bytes(), filename=filename)
+        return
+    try:
+        process = subprocess.run(
+            ["uv", "run", "--offline", "--no-project", "--python", CHECKER_PYTHON, "--",
+             "python", "-I", "-c", """
+import ast
+import json
+import sys
+from pathlib import Path
+
+try:
+    for filename in json.load(sys.stdin):
+        ast.parse(Path(filename).read_bytes(), filename=filename)
+except (OSError, ValueError, SyntaxError, RecursionError) as exc:
+    print(exc, file=sys.stderr)
+    sys.exit(65)
+"""],
+            input=json.dumps(list(files)).encode(), cwd=tree, capture_output=True,
+            timeout=120, check=False, env=checker_env())
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise CheckerError(str(exc)) from exc
+    if process.returncode == 65:
+        raise SyntaxError(process.stderr.decode(errors="replace").strip())
+    if process.returncode:
+        raise CheckerError(process.stderr.decode(errors="replace").strip())
 
 
 def inventory(root: Path, dest: Path, omit: frozenset[str]) -> dict[str, Any]:
@@ -80,10 +119,10 @@ def inventory(root: Path, dest: Path, omit: frozenset[str]) -> dict[str, Any]:
                     or name.endswith("_test.py") or name == "conftest.py"):
                 tests[rel.as_posix()] = digest
                 continue
-            ast.parse(data, filename=str(rel))
             files[rel.as_posix()] = digest
             (dest / rel).parent.mkdir(parents=True, exist_ok=True)
             (dest / rel).write_bytes(data)
+    validate_source(dest, files)
     digest = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
     return {"source_sha256": digest, "source": files, "tests": tests, "excluded": sorted(excluded)}
 
@@ -97,10 +136,10 @@ def score(tree: Path, count: int) -> dict[str, float]:
 
 def _score(tree: Path, count: int) -> dict[str, float]:
     process = subprocess.run(
-        ["uvx", "--offline", "--python", "3.12", CHECKER, "check",
+        ["uvx", "--offline", "--python", CHECKER_PYTHON, CHECKER, "check",
          "--report", "--include-all", str(tree.resolve())],
         cwd=tree.parent, capture_output=True, timeout=120, check=True,
-        env={k: os.environ[k] for k in ("PATH", "HOME", "UV_CACHE_DIR", "XDG_CACHE_HOME") if k in os.environ})
+        env=checker_env())
     metrics = strict_json_loads(process.stdout)
     if not isinstance(metrics, dict) or type(metrics.get("files_scanned")) is not int or metrics["files_scanned"] != count:
         raise ValueError("checker did not cover the selected files")
