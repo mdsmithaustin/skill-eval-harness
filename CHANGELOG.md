@@ -4,6 +4,8 @@ All notable public changes are listed here. Release tags are the source of truth
 
 ## Unreleased
 
+- Default live smoke models are now `gpt-6-luna` for Codex and `openai-codex/gpt-6-luna` for Pi.
+
 ## v0.9.0 — 2026-12-19
 
 - Compare Python source trees or captured edits offline with [quality-delta](docs/commands.md#compare-python-source-offline).

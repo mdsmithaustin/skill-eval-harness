@@ -219,7 +219,7 @@ The compatibility wrappers share both routes:
 ```bash
 skill-benchmark prepare ../repo/evals/shared-benchmark.json --split tune --out tasks.jsonl
 skill-benchmark run-agent --agent codex --tasks tasks.jsonl --runs ../repo/eval-runs/codex-tune \
-  --model openai/gpt-5.4-mini
+  --model gpt-6-luna
 skill-benchmark run-agent --agent claude --tasks tasks.jsonl --runs ../repo/eval-runs/claude-tune \
   --model claude-haiku-4-5-20251001
 skill-benchmark run-agent --agent gemini --tasks tasks.jsonl --runs ../repo/eval-runs/gemini-tune \
@@ -757,7 +757,7 @@ skill-benchmark judge ../repo/evals/shared-benchmark.json \
 skill-benchmark judge ../repo/evals/shared-benchmark.json \
   --runs ../repo/eval-runs/latest \
   --judge-backend codex \
-  --judge-model openai/gpt-5.4-mini \
+  --judge-model gpt-6-luna \
   --transcripts judge-transcripts-codex \
   --out judge-results.codex.jsonl
 
