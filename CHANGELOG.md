@@ -4,6 +4,8 @@ All notable public changes are listed here. Release tags are the source of truth
 
 ## Unreleased
 
+## v0.9.0 — 2026-12-19
+
 - Compare Python source trees or captured edits offline with [quality-delta](docs/commands.md#compare-python-source-offline).
 - [Run a trusted diagnostic](docs/commands.md#diagnose-a-task-with-an-installed-cli) with an installed CLI and its host login. Only the skill-enabled task runs.
 
