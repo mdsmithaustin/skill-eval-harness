@@ -2,7 +2,7 @@
 
 Each section covers one released-version boundary. Follow every section after your installed version; do not skip an intermediate artifact migration.
 
-## 0.8.0 → unreleased
+## 0.8.0 → 0.9.0
 
 Existing runs need no migration. For offline Python comparisons, cache the [checker](commands.md#compare-python-source-offline) first. Use a separate runs directory for [host diagnostics](commands.md#diagnose-a-task-with-an-installed-cli) to keep paired comparisons isolated.
 
