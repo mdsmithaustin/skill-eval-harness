@@ -586,6 +586,7 @@ above is the five commands you need first (`validate`, `prepare`, `benchmark`,
 
 | Command | What it does |
 |---|---|
+| `skill-benchmark quality-delta` | Compare Python source structure across two trees or a captured run. Check behavior separately. |
 | `skill-benchmark cost-summary` | Suite cost ledger: complete/partial/unavailable totals, coverage, by variant/case/runner, top spenders, cost-quality findings. |
 | `skill-benchmark migrate-telemetry` | Dry-run or atomically upgrade saved run artifacts to the availability-aware telemetry v3 envelope. |
 | `skill-benchmark token-overhead` | Static footprint vs. runtime lift-per-token and lift-per-dollar, with blocked reasons for incompatible pairs. |
@@ -694,6 +695,7 @@ skill-eval-harness/
 ├── cli_contracts.py            # validated command, path, model, variant, and numeric CLI values
 ├── experimental_pairs.py       # exact pair identities and blocked-pair construction
 ├── completion_contracts.py     # stop class, served-model check, and effort per answer run
+├── quality_delta.py            # offline comparison of Python source and tests
 ├── effect_estimates.py         # sign-flip lift interval, noise check, floor vs ceiling
 ├── human_judgements.py         # the one feedback.json human-judgement record
 ├── grading_contracts.py        # closed assertion observations and immutable judge tasks

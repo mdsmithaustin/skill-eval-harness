@@ -11653,6 +11653,10 @@ def run_subagent_tasks(
                     design, pt, row_model)["instruction_sha256"],
                 **({"ablation": pt.ablation.as_dict()} if pt.ablation else {}),
             }
+            if isinstance(agent_fn, _HostCli):
+                prov_extra["host_cli"] = agent_fn.name
+                if agent_fn.provider:
+                    prov_extra["host_provider"] = agent_fn.provider
             if admission.path is not None:
                 prov_extra["spend_ledger_path"] = str(admission.path)
             if admission.ledger is not None and admission.ledger.refusal is not None:
@@ -12040,6 +12044,38 @@ def shell_agent_backend(agent_cmd: str, timeout: int = DEFAULT_RUNNER_TIMEOUT_S)
     return backend
 
 
+HOST_CLI = {
+    "claude-code": (("claude", "--no-session-persistence", "--strict-mcp-config", "--permission-mode", "acceptEdits"), ("-p",)),
+    "codex": (("codex", "exec", "--ephemeral", "--sandbox", "workspace-write", "--skip-git-repo-check"), ()),
+    "grok": (("grok", "--no-memory", "--permission-mode", "acceptEdits"), ("-p",)),
+    "fx": (("fx", "ask", "--no-save", "--auto"), ("--",)),
+    "hermes": (("hermes",), ("-z",)),
+    "pi": (("pi", "--no-session"), ("-p",)),
+}
+
+
+@_dataclass(frozen=True)
+class _HostCli:
+    name: str
+    timeout: int
+    provider: str | None
+
+    def __call__(self, *, prompt: str, workspace: Path, model: str | None, tool_executor: Any) -> _SubagentTurnResult:
+        # The process inherits the CLI's own login. Never seed a home or persist its environment.
+        prefix, separator = HOST_CLI[self.name]
+        provider = ("--provider", self.provider) if self.provider else ()
+        if not model:
+            raise ValueError("host diagnostics require a model")
+        prompt = ("Use only this evaluation workspace. Never inspect or change real user settings, "
+                  "credentials or installations. Tasks about a machine refer only to the supplied fixtures.\n\n" + prompt)
+        process = run_argv_capture(ProcessInvocationPlan.from_values(
+            [*prefix, *provider, "--model", model, *separator, prompt], input_text="", cwd=workspace, timeout_s=self.timeout))
+        evidence = _subagent_paid_evidence(None, _replace(process, stdout="", stderr=""))
+        if process.returncode or process.timed_out or not process.stdout_utf8_valid or not process.stdout.strip():
+            return _SubagentResponseRejected(f"{self.name} returned no usable answer (exit {process.returncode})", evidence)
+        return _classify_subagent_response({"answer": process.stdout, "elapsed_ms": process.elapsed_ms}, evidence)
+
+
 def run_subagent(args: argparse.Namespace) -> int:
     tasks = load_prepared_tasks(Path(args.tasks))
     runs = Path(args.runs)
@@ -12052,6 +12088,22 @@ def run_subagent(args: argparse.Namespace) -> int:
     if any("tool_faults" in task for task in selected) and not bridge:
         die("tool_faults execution requires a direct Python callable; built-in CLI backends do not consume tool_executor")
     agent_cmd = getattr(args, "agent_cmd", None)
+    host = getattr(args, "host_cli", None)
+    host_provider = getattr(args, "host_provider", None)
+    if host_provider and host not in ("pi", "fx", "hermes"):
+        die("--host-provider requires --host-cli pi, fx or hermes")
+    if host:
+        if bridge or selection != "all" or (args.tool_replay or tool_replay_mode()) != "off":
+            die("--host-cli does not support tool replay or the tool bridge")
+        answer_design_from_tasks(tasks, default_model=args.model)
+        tasks = [t for t in tasks if PreparedTask.from_row(t).variant_truth == "with_skill"]
+        if not tasks or any(t.get("turns") or t.get("recovery") for t in tasks):
+            die("--host-cli requires single-turn with_skill tasks without recovery")
+        if any(not prepared_task_model(t, args.model) for t in tasks):
+            die("--host-cli needs --model or a model on every task")
+        print(f"{host}: running only with_skill with host access. No isolated baseline.", file=sys.stderr)
+        return run_subagent_tasks(tasks, runs, _HostCli(host, args.timeout, host_provider), model=args.model,
+                                  spend_policy=native_spend_policy(args))
     if bridge:
         if not agent_cmd:
             die("tool bridge requires --agent-cmd")
@@ -21743,6 +21795,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--jetty-runs", required=True)
     p.add_argument("--runs", required=True)
 
+    import quality_delta
+    quality_delta.add_arguments(sub.add_parser("quality-delta", help="compare Python source offline", description=quality_delta.__doc__))
+
     p = sub.add_parser("import-scbench", help="index an archived SCBench run")
     p.add_argument("--run-dir", required=True, help="SCBench <arm>/<run_id> directory")
     p.add_argument("--study", help="optional study directory containing checkpoints.jsonl")
@@ -21811,7 +21866,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--tasks", required=True, help="prepared task JSONL from skill-benchmark prepare")
     p.add_argument("--runs", required=True, help="output runs directory")
     p.add_argument("--model", help="model id passed to the backend; a row-level model wins")
-    p.add_argument("--agent-cmd", help="shell command reading {prompt, model, workspace} JSON on stdin and emitting {answer, trace?, usage?, stop_class?, stop_reason?, served_models?} JSON on stdout")
+    provider = p.add_mutually_exclusive_group()
+    provider.add_argument("--host-cli", choices=sorted(HOST_CLI),
+                          help="trusted single-turn with_skill diagnostics only. Uses the host login and settings. No isolated comparison or tool trace.")
+    p.add_argument("--host-provider", help="select a configured provider for --host-cli pi, fx or hermes")
+    provider.add_argument("--agent-cmd", help="shell command reading {prompt, model, workspace} JSON on stdin and emitting {answer, trace?, usage?, stop_class?, stop_reason?, served_models?} JSON on stdout")
     p.add_argument("--tool-bridge", action="store_true", help="use the bounded offline JSONL tool dialogue; requires --agent-cmd and --tool-replay strict")
     p.add_argument("--tool-bridge-max-frame-bytes", type=int, default=64 * 1024, help="bridge frame bound, at most 65536 bytes including newline")
     p.add_argument("--tool-bridge-max-stream-bytes", type=int, default=8 * 1024 * 1024, help="bridge combined stdout/stderr bound, at most 8388608 bytes")
@@ -22192,6 +22251,7 @@ def import_scbench(args: argparse.Namespace) -> int:
 
 
 from langsmith_export import export_langsmith
+from quality_delta import quality_delta
 
 
 @stops_on_signal
@@ -22206,6 +22266,7 @@ def main() -> int:
     # compatibility edge; new handlers can instead accept the typed invocation.
     args = invocation.to_legacy_namespace()
     builtin_handlers: dict[CLICommand, Callable[[argparse.Namespace], int]] = {
+        CLICommand.QUALITY_DELTA: quality_delta,
         CLICommand.AGENT_CAPABILITIES: agent_capabilities_command,
         CLICommand.VALIDATE: validate_cli_command,
         CLICommand.PREPARE: prepare,

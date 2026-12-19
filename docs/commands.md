@@ -312,6 +312,12 @@ A `truncated` or `turn_limit` stop and a served-model `mismatch` make the run un
 
 Pairing checks effort too. Every comparison pairs through a declared contrast (`experimental_pairs.ContrastSpec`) whose `held_fixed` factors must match between the arms; today that is effort. A pair whose arms ran at different effort is blocked as `effort_mismatch`, and one arm with recorded effort against one without is blocked as `effort_unrecorded_on_one_arm`. Runs recorded before effort existed carry none and still pair with each other. The benchmark, the ablation confirmation, and `token-overhead` all pair this way, so each blocks the same pairs.
 
+## Diagnose a task with an installed CLI
+
+Use `skill-benchmark run-subagent --tasks tasks.jsonl --runs eval-runs/diagnostic --host-cli codex --model MODEL --tool-replay off` for a trusted single-turn task. The CLI uses your host login and settings and may incur charges. It works in the evaluation workspace, but retains host access. Use trusted prompts and fixtures.
+
+Choose `claude-code`, `codex`, `grok`, `fx`, `hermes` or `pi`. The last three accept `--host-provider` to select a configured provider. A task can supply its own model. Only `with_skill` rows run. Recovery, tool replay and the tool bridge are unavailable. Keep these diagnostics separate from paired benchmarks because they have no isolated baseline or tool trace.
+
 ## Run subagent tasks (in-process seam, tool replay, multi-turn)
 
 Use `--tool-bridge --agent-cmd '<argv>' --tool-replay strict` for finite offline JSONL exchanges.
@@ -355,6 +361,19 @@ Three optional reply fields say how the run stopped and which model answered; `r
 | `served_models` | The model ids that answered, checked against the requested model. |
 
 Any other `stop_class`, an empty or non-string `stop_reason`, or a `served_models` that is not a list of non-empty strings fails the run with a message naming the field. A `stop_reason` without a `stop_class` is not mapped, because each provider names its stops differently: the run records `unavailable` and its `stop_source` quotes the raw value. A reply without these fields records `unavailable`, as before. The default Claude backend fills them from `claude -p --output-format stream-json --verbose`, as `run-claude` does, so a `max_tokens` stop records `truncated`. In a multi-turn run, a `truncated` or `turn_limit` turn gives the run its stop class, because every later turn answered a cut-off transcript; otherwise the run ends the way its last turn did. `served_models` collects every turn's models, and each `turn-<n>/metadata.json` records its own turn's evidence.
+
+## Compare Python source offline
+
+```sh
+skill-benchmark quality-delta before/ after/ --omit-dir vendor
+skill-benchmark quality-delta original-inputs/ --run captured-attempt/
+```
+
+The first form compares two trees. Repeat `--omit-dir` to exclude the same relative directories on both sides. The second form requires the original flat input files and a complete run with captured text edits. It checks the input and patch hashes, applies the patch in a temporary directory and verifies the reconstructed edits against the capture. Changes under `skills/` are unsupported in this mode.
+
+The checker uses `uvx` offline with Python 3.12 and a cached `scb-check==0.1.3`. It reads Python files without running candidate code. The JSON report lists changed tests separately from product code. For a measured comparison, `delta` subtracts the earlier values from the later ones and omits ratios. Check behavior separately before drawing conclusions about a rewrite. The report cannot identify which skill caused a change.
+
+Exit code 0 means the comparison was measured. Code 3 means the source was unchanged, absent, added or removed, so there is no comparable delta. Code 2 indicates an input or checker error.
 
 ## Compare judges (judge-sensitivity)
 
