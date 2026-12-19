@@ -2,6 +2,13 @@
 
 Each section covers one released-version boundary. Follow every section after your installed version; do not skip an intermediate artifact migration.
 
+## 0.9.0 → 0.9.1
+
+The live smoke script `scripts/smoke_supported_clis.py` now defaults to `gpt-6-luna` for Codex
+and `openai-codex/gpt-6-luna` for Pi. To select another supported model, pass `--codex-model`
+or `--pi-model`, or set `SMOKE_CODEX_MODEL` or `SMOKE_PI_MODEL`. Command-line flags take
+precedence over environment settings.
+
 ## 0.8.0 → 0.9.0
 
 Existing runs need no migration. For offline Python comparisons, cache the [checker](commands.md#compare-python-source-offline) first. Use a separate runs directory for [host diagnostics](commands.md#diagnose-a-task-with-an-installed-cli) to keep paired comparisons isolated.
