@@ -4,6 +4,9 @@ All notable public changes are listed here. Release tags are the source of truth
 
 ## Unreleased
 
+- Compare Python source trees or captured edits offline with [quality-delta](docs/commands.md#compare-python-source-offline).
+- [Run a trusted diagnostic](docs/commands.md#diagnose-a-task-with-an-installed-cli) with an installed CLI and its host login. Only the skill-enabled task runs.
+
 ## v0.8.0 — 2026-11-26
 
 - Capture Claude and Codex model payloads in native answer runs and SCBench archives. Choose request or response content when exporting. [Capture and inspection](docs/langsmith.md#capture-during-a-new-run).
