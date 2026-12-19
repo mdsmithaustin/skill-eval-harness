@@ -114,9 +114,9 @@ caller-owned directory.
   --out-dir /tmp/skill-eval-cli-smoke-$(date +%Y%m%d-%H%M%S)
 ```
 
-`--live` is required because this spends provider budget. Defaults are intentionally
-small (`haiku`, `gpt-5.4-mini`, `gemini-2.5-flash`, `devstral-small-latest`, and Pi's
-`openai-codex/gpt-5.4-mini`); override any model with
+`--live` is required because this spends provider budget. Defaults are `haiku` for Claude,
+`gpt-6-luna` for Codex, `gemini-2.5-flash` for Gemini, `devstral-small-latest` for Vibe,
+and `openai-codex/gpt-6-luna` for Pi. Override any model with
 `--claude-model`, `--codex-model`, `--gemini-model`, `--vibe-model`, or `--pi-model` (or the matching
 `SMOKE_*_MODEL` environment variable). These targets live in the capability registry; a blank
 environment override falls back to the registered model instead of producing an empty model ID.

@@ -637,7 +637,7 @@ BACKENDS: Mapping[str, BackendRegistration] = backend_registry(
         trigger=_CODEX_TRIGGER,
         judge=_CODEX_JUDGE,
         workspace_builder=ObjectRef("skill_benchmark", "build_skill_workspace"),
-        smoke=SmokeTarget("codex", "SMOKE_CODEX_MODEL", "gpt-5.4-mini", "answer"),
+        smoke=SmokeTarget("codex", "SMOKE_CODEX_MODEL", "gpt-6-luna", "answer"),
         failure_marker="[CODEX FAILURE",
     ),
     BackendRegistration(
@@ -682,7 +682,7 @@ BACKENDS: Mapping[str, BackendRegistration] = backend_registry(
         answer_route="none",
         trace=ObjectRef("trace_normalization", "PI_TRACE_DIALECT"),
         trigger=SurfaceBinding(ObjectRef("run_trigger_matrix", "PiAdapter")),
-        smoke=SmokeTarget("pi", "SMOKE_PI_MODEL", "openai-codex/gpt-5.4-mini", "trigger"),
+        smoke=SmokeTarget("pi", "SMOKE_PI_MODEL", "openai-codex/gpt-6-luna", "trigger"),
     ),
     BackendRegistration(
         name="jetty",
